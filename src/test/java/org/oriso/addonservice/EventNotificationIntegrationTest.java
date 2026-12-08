@@ -134,6 +134,23 @@ class EventNotificationIntegrationTest {
   }
 
   @Test
+  void forwardsTheActionsToTheCounsellorOfTheEvent() throws Exception {
+    String withActions =
+        NOTIFICATION.substring(0, NOTIFICATION.lastIndexOf('}'))
+            + """
+            , "actions": [ { "label": { "de": "Ja, dokumentieren" },
+                "target": { "appId": "case-panel", "slot": "consultant.session",
+                            "params": { "reminder": "r-1", "answer": "yes" } } } ] }
+            """;
+    notify(eventToken("ev-actions", 42, 10L), withActions).andExpect(status().isAccepted());
+
+    assertThat(CORE.notifications).singleElement().satisfies(body -> {
+      var action = json.readTree(body).get("actions").get(0);
+      assertThat(action.get("target").get("params").get("reminder").asString()).isEqualTo("r-1");
+    });
+  }
+
+  @Test
   void notifiesAtMostOncePerEvent() throws Exception {
     String token = eventToken("ev-2", 42, 10L);
     notify(token, NOTIFICATION).andExpect(status().isAccepted());

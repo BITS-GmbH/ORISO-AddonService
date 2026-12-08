@@ -97,6 +97,7 @@ public class NotificationService {
     if (slot == null || slot.isBlank()) {
       problems.add("target.slot is required");
     }
+    problems.addAll(NotificationActions.problems(request.actions()));
     if (!problems.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join("; ", problems));
     }
@@ -122,10 +123,11 @@ public class NotificationService {
     if (!Slot.fromId(slot).map(s -> s.isVisibleTo(recipientRoles)).orElse(false)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The recipient cannot open slot '" + slot + "'");
     }
+    var actions = NotificationActions.resolve(addon, request.actions(), recipientRoles);
     Long sessionId = null;
-    if (requiresSession(slot)) {
+    if (requiresSession(slot, request)) {
       if (token.sessionId() == null) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slot '" + slot + "' needs a session in the token");
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The target or an action needs a session in the token");
       }
       sessionId = token.sessionId();
     }
@@ -140,6 +142,7 @@ public class NotificationService {
     payload.put("important", Boolean.TRUE.equals(request.important()));
     payload.put("title", request.title());
     payload.put("text", request.text());
+    putActions(payload, actions);
     visibility.evict(recipientId, addon.name());
     return deliver(addon.name(), payload);
   }
@@ -158,6 +161,7 @@ public class NotificationService {
     if (!Slot.fromId(slot).map(s -> s.isVisibleTo(List.of(Role.CONSULTANT))).orElse(false)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Counsellors cannot open slot '" + slot + "'");
     }
+    var actions = NotificationActions.resolve(addon, request.actions(), List.of(Role.CONSULTANT));
     var ids = new ArrayList<Object>();
     for (ContextService.Counsellor counsellor : context.counsellorsOf(token)) {
       if (counsellor.userId().equals(token.userId())) {
@@ -169,10 +173,11 @@ public class NotificationService {
       payload.put("addon", addon.name());
       payload.put("appId", app.id());
       payload.put("slot", slot);
-      payload.put("sessionId", requiresSession(slot) ? counsellor.sessionId() : null);
+      payload.put("sessionId", requiresSession(slot, request) ? counsellor.sessionId() : null);
       payload.put("important", Boolean.TRUE.equals(request.important()));
       payload.put("title", request.title());
       payload.put("text", request.text());
+      putActions(payload, actions);
       visibility.evict(counsellor.userId(), addon.name());
       ids.add(deliver(addon.name(), payload));
     }
@@ -197,6 +202,7 @@ public class NotificationService {
       throw new ResponseStatusException(
           HttpStatus.UNPROCESSABLE_CONTENT, "The counsellor of the event is no longer assigned to its session");
     }
+    var actions = NotificationActions.resolve(addon, request.actions(), List.of(Role.CONSULTANT));
     // Millisecond precision, so that the stored value compares equal when the claim is released.
     Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
     if (deliveries.markNotified(token.eventId(), addon.name(), now) == 0) {
@@ -208,10 +214,11 @@ public class NotificationService {
     payload.put("addon", addon.name());
     payload.put("appId", app.id());
     payload.put("slot", slot);
-    payload.put("sessionId", requiresSession(slot) ? token.sessionId() : null);
+    payload.put("sessionId", requiresSession(slot, request) ? token.sessionId() : null);
     payload.put("important", Boolean.TRUE.equals(request.important()));
     payload.put("title", request.title());
     payload.put("text", request.text());
+    putActions(payload, actions);
     visibility.evict(token.consultantId(), addon.name());
     try {
       return deliver(addon.name(), payload);
@@ -229,6 +236,16 @@ public class NotificationService {
 
   private static boolean requiresSession(String slot) {
     return Slot.fromId(slot).map(Slot::requiresSession).orElse(false);
+  }
+
+  private static boolean requiresSession(String slot, NotificationRequest request) {
+    return requiresSession(slot) || NotificationActions.needSession(request.actions());
+  }
+
+  private static void putActions(Map<String, Object> payload, List<Map<String, Object>> actions) {
+    if (!actions.isEmpty()) {
+      payload.put("actions", actions);
+    }
   }
 
   private static String recipient(HostToken token, String recipient) {
@@ -275,7 +292,8 @@ public class NotificationService {
       Boolean important,
       Map<String, String> title,
       Map<String, String> text,
-      Target target) {}
+      Target target,
+      List<NotificationActions.Action> actions) {}
 
   public record Target(String slot) {}
 }
