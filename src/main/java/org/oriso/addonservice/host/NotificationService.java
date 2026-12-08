@@ -4,6 +4,7 @@ import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -196,7 +197,8 @@ public class NotificationService {
       throw new ResponseStatusException(
           HttpStatus.UNPROCESSABLE_CONTENT, "The counsellor of the event is no longer assigned to its session");
     }
-    Instant now = clock.instant();
+    // Millisecond precision, so that the stored value compares equal when the claim is released.
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
     if (deliveries.markNotified(token.eventId(), addon.name(), now) == 0) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "The counsellor of this event has already been notified");
     }
