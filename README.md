@@ -50,7 +50,7 @@ an add-on (agency overrides, settings, statistics, README) answer 404 to the adm
 that do not see it. Switching to `TENANT` keeps whether the add-on is on; `PUT .../tenants/{id}`
 by a SuperAdmin outside `TENANT` sets `ON` (or keeps `ON_HIDDEN`) or `OFF`.
 
-**Platform admin pages:** an `admin.page` app with `"admin": "platform"` (see Manifest) is for
+**Platform admin pages:** an `admin.page` or `admin.navigation` app with `"admin": "platform"` (see Manifest) is for
 the whole platform, not for one Träger. Only SuperAdmins see it, and the global switch alone
 decides: no mode for the platform Träger 0 is needed. API calls of a SuperAdmin without agency or
 session context pass the gateway on the global switch when the add-on declares such an app.
@@ -248,8 +248,8 @@ manifest is invalid. The browser of the admin loads the images directly from tha
 200 characters), served by the add-on and exposed in the registry and admin output as
 `/service/addons/<name>/ui/icons/goals.svg`.
 
-`admin` (optional, only for an app whose only slot is `admin.page`) is `tenant` (default: an
-admin page for one Träger) or `platform` (an admin page for the whole platform, for SuperAdmins
+`admin` (optional, only for an app whose slots are `admin.page` and/or `admin.navigation`) is
+`tenant` (default: an admin page for one Träger) or `platform` (an admin page for the whole platform, for SuperAdmins
 only, see Enablement).
 
 `visibility` is `static` (default: the app is shown wherever its slot and the enablement allow)
@@ -263,7 +263,8 @@ Slots and who sees them:
 | `asker.session-menu` | `user`, with a verified own session |
 | `consultant.navigation` | `consultant` |
 | `consultant.session`, `consultant.session-menu`, `consultant.asker-profile` | `consultant`, with a verified session |
-| `admin.page` | `tenant-admin`, `single-tenant-admin`, `agency-admin`, `restricted-agency-admin`; with `"admin": "platform"` SuperAdmins only |
+| `admin.page` (a tab below "Add-ons" in ORISO-Admin) | `tenant-admin`, `single-tenant-admin`, `agency-admin`, `restricted-agency-admin`; with `"admin": "platform"` SuperAdmins only |
+| `admin.navigation` (an entry of its own in ORISO-Admin's main navigation, with the app's `title` and `icon`) | as `admin.page` |
 | `registration.agency-finder` | visitors without an account (never in `/registry`) |
 
 ## Configuration

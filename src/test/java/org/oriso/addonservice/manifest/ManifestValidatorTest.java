@@ -53,14 +53,16 @@ class ManifestValidatorTest {
         List.of(
             withAdmin("a", "platform", "admin.page"),
             withAdmin("b", "tenant", "admin.page"),
+            withAdmin("f", "platform", "admin.navigation"),
+            withAdmin("g", "platform", "admin.page", "admin.navigation"),
             withAdmin("c", "agency", "admin.page"),
             withAdmin("d", "platform", "admin.page", "consultant.navigation"),
             withAdmin("e", "platform", "asker.navigation"));
     assertThat(ManifestValidator.problems(manifest("demo", "oriso-addon/v1", "/ui/e.js", apps)))
         .containsExactly(
             "app 'c' admin must be 'platform' or 'tenant'",
-            "app 'd' with admin must use only the slot 'admin.page'",
-            "app 'e' with admin must use only the slot 'admin.page'");
+            "app 'd' with admin must use only the slots 'admin.page' and 'admin.navigation'",
+            "app 'e' with admin must use only the slots 'admin.page' and 'admin.navigation'");
   }
 
   @Test

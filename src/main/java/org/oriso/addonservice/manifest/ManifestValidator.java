@@ -76,8 +76,8 @@ public final class ManifestValidator {
           && !AddonManifest.App.PLATFORM.equals(app.admin())
           && !AddonManifest.App.TENANT.equals(app.admin())) {
         problems.add("app '" + app.id() + "' admin must be 'platform' or 'tenant'");
-      } else if (app.admin() != null && !app.slots().equals(List.of(Slot.ADMIN_PAGE.id()))) {
-        problems.add("app '" + app.id() + "' with admin must use only the slot '" + Slot.ADMIN_PAGE.id() + "'");
+      } else if (app.admin() != null && !Slot.ADMIN_SLOTS.containsAll(app.slots())) {
+        problems.add("app '" + app.id() + "' with admin must use only the slots 'admin.page' and 'admin.navigation'");
       }
       for (var slot : app.slots()) {
         if (Slot.fromId(slot).isEmpty()) {
