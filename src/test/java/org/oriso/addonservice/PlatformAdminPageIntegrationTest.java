@@ -42,7 +42,7 @@ class PlatformAdminPageIntegrationTest {
         "name": "%s", "version": "0.1.0", "contract": "oriso-addon/v1", "react": "^19",
         "ui": "/ui/entry.js",
         "apps": [
-          { "id": "editor", "title": { "de": "Befragungen" }, "slots": ["admin.page"], "admin": "platform" },
+          { "id": "editor", "title": { "de": "Befragungen" }, "slots": ["admin.navigation"], "admin": "platform" },
           { "id": "settings", "title": { "de": "Einstellungen" }, "slots": ["admin.page"] },
           { "id": "survey", "title": { "de": "Fragebögen" }, "slots": ["asker.navigation"] }
         ]
@@ -101,7 +101,8 @@ class PlatformAdminPageIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.addons[0].name").value("surveys"))
         .andExpect(jsonPath("$.addons[0].apps.length()").value(1))
-        .andExpect(jsonPath("$.addons[0].apps[0].id").value("editor"));
+        .andExpect(jsonPath("$.addons[0].apps[0].id").value("editor"))
+        .andExpect(jsonPath("$.addons[0].apps[0].slots[0]").value("admin.navigation"));
 
     enablement.setGlobal("surveys", false, "test");
     mvc.perform(get("/addons/registry").with(superAdmin())).andExpect(jsonPath("$.addons").isEmpty());
