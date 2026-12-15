@@ -46,8 +46,10 @@ public class RegistryController {
       @RequestHeader(value = AddonAccess.SESSION_HEADER, required = false) String sessionHeader) {
     Caller caller = Caller.from(jwt);
     AddonAccess.RegistryContext context = access.registryContext(caller, agencyHeader, sessionHeader);
+    // One snapshot for both passes: discovery may replace the registry in between.
+    List<RegisteredAddon> addons = registry.all();
     Map<String, List<AddonManifest.App>> listable = new LinkedHashMap<>();
-    for (RegisteredAddon addon : registry.all()) {
+    for (RegisteredAddon addon : addons) {
       boolean enabled = access.isEnabled(addon.name(), caller, context);
       boolean platform = access.isPlatformEnabled(addon, caller);
       List<AddonManifest.App> apps =
@@ -59,7 +61,7 @@ public class RegistryController {
       }
     }
     List<RegisteredAddon> enabled =
-        registry.all().stream().filter(addon -> listable.containsKey(addon.name())).toList();
+        addons.stream().filter(addon -> listable.containsKey(addon.name())).toList();
     List<RegisteredAddon> dynamic =
         enabled.stream()
             .filter(addon -> listable.get(addon.name()).stream().anyMatch(AddonManifest.App::isDynamic))

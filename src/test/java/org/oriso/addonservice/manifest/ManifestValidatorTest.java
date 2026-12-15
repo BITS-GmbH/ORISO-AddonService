@@ -85,6 +85,15 @@ class ManifestValidatorTest {
   }
 
   @Test
+  void reportsANullSlotOfAnAdminAppInsteadOfThrowing() {
+    var app = new AddonManifest.App("a", Map.of("de", "Titel"), Arrays.asList("admin.page", null), null, null, null, null, "platform");
+    assertThat(ManifestValidator.problems(manifest("demo", "oriso-addon/v1", "/ui/e.js", List.of(app))))
+        .containsExactly(
+            "app 'a' with admin must use only the slots 'admin.page' and 'admin.navigation'",
+            "app 'a' uses unknown slot 'null'");
+  }
+
+  @Test
   void acceptsAValidManifest() {
     var valid = manifest("digisucht-tools", "oriso-addon/v1", "/ui/entry.js", List.of(app("goals", "asker.navigation")));
     assertThat(ManifestValidator.problems(valid)).isEmpty();

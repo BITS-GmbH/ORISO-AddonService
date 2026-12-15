@@ -29,7 +29,7 @@ public enum Slot {
   }
 
   /** The slots of ORISO-Admin; only their apps may declare an admin level. */
-  public static final Set<String> ADMIN_SLOTS = Set.of("admin.page", "admin.navigation");
+  public static final Set<String> ADMIN_SLOTS = Set.of(ADMIN_PAGE.id(), ADMIN_NAVIGATION.id());
 
   private enum Context {
     NONE,
