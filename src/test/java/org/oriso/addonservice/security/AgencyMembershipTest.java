@@ -8,6 +8,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import org.springframework.web.client.RestClient;
 import java.time.Duration;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -60,7 +61,7 @@ class AgencyMembershipTest {
             null,
             null,
             null);
-    membership = new AgencyMembership(properties, Clock.systemUTC());
+    membership = new AgencyMembership(properties, Clock.systemUTC(), RestClient.builder());
   }
 
   @AfterEach

@@ -34,9 +34,9 @@ public class AgencyMembership {
   private final Clock clock;
   private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
-  public AgencyMembership(AddonProperties properties, Clock clock) {
+  public AgencyMembership(AddonProperties properties, Clock clock, RestClient.Builder restClient) {
     this.properties = properties.userService();
-    this.userService = RestClient.builder().baseUrl(this.properties.baseUrl().toString()).build();
+    this.userService = restClient.baseUrl(this.properties.baseUrl().toString()).build();
     this.clock = clock;
   }
 

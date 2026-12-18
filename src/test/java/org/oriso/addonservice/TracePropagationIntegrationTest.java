@@ -1,0 +1,118 @@
+package org.oriso.addonservice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.oriso.addonservice.discovery.AddonDiscovery;
+import org.oriso.addonservice.enablement.EnablementService;
+import org.oriso.addonservice.security.AgencyMembership;
+import org.oriso.addonservice.security.Caller;
+import org.oriso.addonservice.token.AddonTokenIssuer;
+import org.oriso.addonservice.token.TechnicalClientToken;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * Trace context reaches the platform services the AddonService calls (TenantService, Keycloak), so
+ * one request is one trace in SigNoz, but never an add-on: add-ons may be run by third parties.
+ */
+@SpringBootTest(properties = "management.tracing.sampling.probability=1.0")
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class TracePropagationIntegrationTest {
+
+  private static final String INCOMING = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+  private static final Caller ASKER = new Caller("asker-7", "client", Set.of("user"), 1L, "keycloak-token");
+
+  private static final FakeAddon ADDON = start(FakeAddon::new);
+  private static final FakeCore CORE = start(FakeCore::new);
+
+  @Autowired MockMvc mvc;
+  @Autowired AddonDiscovery discovery;
+  @Autowired EnablementService enablement;
+  @Autowired AddonTokenIssuer issuer;
+  @Autowired TechnicalClientToken technicalToken;
+  @MockitoBean AgencyMembership membership;
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry registry) {
+    registry.add("addons.discovery.static-addons", () -> ADDON.baseUrl().toString());
+    registry.add("addons.tenant-service.base-url", () -> CORE.baseUrl().toString());
+    registry.add("addons.technical-client.token-url", () -> CORE.baseUrl() + "/token");
+    registry.add("addons.technical-client.client-secret", () -> "secret");
+  }
+
+  @AfterAll
+  static void stop() {
+    ADDON.close();
+    CORE.close();
+  }
+
+  @BeforeEach
+  void setUp() {
+    enablement.setGlobal("demo", true, "test");
+    enablement.setForTenant("demo", 1L, true, "test");
+    discovery.refresh();
+    technicalToken.invalidate();
+  }
+
+  @Test
+  void continuesTheCallersTraceToPlatformServices() throws Exception {
+    mvc.perform(
+            get("/addons/host/gates")
+                .header("Authorization", "Bearer " + issuer.issue("demo", ASKER, null, null, null))
+                .header("traceparent", INCOMING))
+        .andExpect(status().isOk());
+
+    assertThat(CORE.lastTokenRequest.get("traceparent")).startsWith("00-0af7651916cd43dd8448eb211c80319c-");
+    assertThat(CORE.lastGateRequest.get("traceparent")).startsWith("00-0af7651916cd43dd8448eb211c80319c-");
+  }
+
+  @Test
+  void sendsNoTraceContextToAnAddon() throws Exception {
+    when(membership.belongsTo(any(), eq(10L))).thenReturn(true);
+
+    mvc.perform(
+            get("/addons/demo/api/entries")
+                .with(jwt().jwt(j -> j.subject("user-1").claim("tenantId", 1L)
+                    .claim("realm_access", Map.of("roles", List.of("consultant")))))
+                .header("X-Oriso-Agency-Id", "10")
+                .header("traceparent", INCOMING)
+                .header("tracestate", "vendor=value"))
+        .andExpect(status().is2xxSuccessful());
+
+    assertThat(ADDON.lastRequest).containsKey("uri");
+    assertThat(ADDON.lastRequest.keySet())
+        .noneMatch(key -> key.equals("header:traceparent") || key.equals("header:tracestate")
+            || key.equals("header:baggage") || key.startsWith("header:b3") || key.startsWith("header:x-b3"));
+  }
+
+  private interface Starter<T> {
+    T start() throws Exception;
+  }
+
+  private static <T> T start(Starter<T> starter) {
+    try {
+      return starter.start();
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}

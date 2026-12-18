@@ -29,11 +29,11 @@ public class CoreReadClient {
   private final RestClient http;
   private final TechnicalClientToken technicalToken;
 
-  public CoreReadClient(TechnicalClientToken technicalToken) {
+  public CoreReadClient(TechnicalClientToken technicalToken, RestClient.Builder restClient) {
     var requestFactory =
         new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
     requestFactory.setReadTimeout(TIMEOUT);
-    this.http = RestClient.builder().requestFactory(requestFactory).build();
+    this.http = restClient.requestFactory(requestFactory).build();
     this.technicalToken = technicalToken;
   }
 
