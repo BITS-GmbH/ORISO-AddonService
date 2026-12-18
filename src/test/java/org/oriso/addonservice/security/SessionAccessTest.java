@@ -8,6 +8,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import org.springframework.web.client.RestClient;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,7 +65,7 @@ class SessionAccessTest {
             null,
             null,
             null);
-    sessions = new SessionAccess(properties, Clock.systemUTC());
+    sessions = new SessionAccess(properties, Clock.systemUTC(), RestClient.builder());
   }
 
   @AfterEach

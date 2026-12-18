@@ -48,12 +48,13 @@ public class NotificationService {
       AddonProperties properties,
       TechnicalClientToken technicalToken,
       VisibilityService visibility,
-      ContextService context) {
+      ContextService context,
+      RestClient.Builder restClient) {
     var requestFactory =
         new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
     requestFactory.setReadTimeout(TIMEOUT);
     this.userService =
-        RestClient.builder()
+        restClient
             .requestFactory(requestFactory)
             .baseUrl(properties.userService().baseUrl().toString())
             .build();

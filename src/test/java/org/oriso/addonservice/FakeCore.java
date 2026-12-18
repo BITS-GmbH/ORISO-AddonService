@@ -45,6 +45,7 @@ final class FakeCore implements AutoCloseable {
 
   private void token(HttpExchange exchange) throws IOException {
     tokenRequests.incrementAndGet();
+    traceparent(lastTokenRequest, exchange);
     lastTokenRequest.put("body", new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
     reply(exchange, 200, "{\"access_token\":\"service-token\",\"expires_in\":300,\"token_type\":\"Bearer\"}");
   }
@@ -74,11 +75,21 @@ final class FakeCore implements AutoCloseable {
     gateRequests.incrementAndGet();
     lastGateRequest.put("uri", exchange.getRequestURI().toString());
     lastGateRequest.put("authorization", exchange.getRequestHeaders().getFirst("Authorization"));
+    traceparent(lastGateRequest, exchange);
     reply(
         exchange,
         200,
         "{\"dpaStatus\":\"OUTDATED\",\"dpaSigned\":false,\"newCounsellingAllowed\":false,"
             + "\"renewalGraceActive\":false,\"signingDeadlineAt\":\"2026-11-13T15:28:00Z\",\"dpaPublished\":true}");
+  }
+
+  private static void traceparent(Map<String, String> request, HttpExchange exchange) {
+    String value = exchange.getRequestHeaders().getFirst("traceparent");
+    if (value == null) {
+      request.remove("traceparent");
+    } else {
+      request.put("traceparent", value);
+    }
   }
 
   private static void reply(HttpExchange exchange, int status, String body) throws IOException {
