@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.oriso.addonservice.config.AddonProperties;
+import org.oriso.addonservice.config.SafeErrors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -70,10 +71,10 @@ public class SessionAccess {
       if (status.value() == 403 || status.value() == 404) {
         return Optional.empty();
       }
-      log.warn("UserService answered {} for session {}", status.value(), sessionId);
+      log.warn("UserService answered {} for a session check", status.value());
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Session check failed");
     } catch (RestClientException e) {
-      log.warn("Could not check session {} with UserService: {}", sessionId, e.getMessage());
+      log.warn("Could not check a session with UserService: {}", SafeErrors.describe(e));
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Session check failed");
     }
   }

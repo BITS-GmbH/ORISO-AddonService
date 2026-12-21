@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.oriso.addonservice.config.AddonProperties;
+import org.oriso.addonservice.config.SafeErrors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -84,7 +85,7 @@ public class AgencyMembership {
               .body(Map.class);
       return userData == null ? Set.of() : agencyIds(userData);
     } catch (RestClientException e) {
-      log.warn("Could not load agencies of user {} from UserService: {}", caller.userId(), e.getMessage());
+      log.warn("Could not load agencies of a user from UserService: {}", SafeErrors.describe(e));
       return null;
     }
   }

@@ -10,13 +10,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
+import io.opentelemetry.sdk.common.CompletableResultCode;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.oriso.addonservice.discovery.AddonDiscovery;
 import org.oriso.addonservice.enablement.EnablementService;
 import org.oriso.addonservice.security.AgencyMembership;
@@ -26,6 +33,8 @@ import org.oriso.addonservice.token.TechnicalClientToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.ActiveProfiles;
@@ -41,6 +50,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(properties = "management.tracing.sampling.probability=1.0")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class TracePropagationIntegrationTest {
 
   private static final String INCOMING = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
@@ -51,8 +61,31 @@ class TracePropagationIntegrationTest {
   /** {@code http.url} of every finished HTTP observation, as it would be exported. */
   private static final List<String> HTTP_URLS = new CopyOnWriteArrayList<>();
 
+  private static final List<SpanData> SPANS = new CopyOnWriteArrayList<>();
+
   @TestConfiguration
   static class RecordHttpUrls {
+    @Bean
+    SpanExporter recordSpans() {
+      return new SpanExporter() {
+        @Override
+        public CompletableResultCode export(Collection<SpanData> spans) {
+          SPANS.addAll(spans);
+          return CompletableResultCode.ofSuccess();
+        }
+
+        @Override
+        public CompletableResultCode flush() {
+          return CompletableResultCode.ofSuccess();
+        }
+
+        @Override
+        public CompletableResultCode shutdown() {
+          return CompletableResultCode.ofSuccess();
+        }
+      };
+    }
+
     @Bean
     ObservationHandler<Observation.Context> recordHttpUrls() {
       return new ObservationHandler<>() {
@@ -73,6 +106,7 @@ class TracePropagationIntegrationTest {
   }
 
   @Autowired MockMvc mvc;
+  @Autowired SdkTracerProvider tracerProvider;
   @Autowired AddonDiscovery discovery;
   @Autowired EnablementService enablement;
   @Autowired AddonTokenIssuer issuer;
@@ -127,6 +161,31 @@ class TracePropagationIntegrationTest {
     // Inbound: redacted; outbound (token + gate call): the core service's origin only.
     assertThat(HTTP_URLS).contains("redacted", CORE.baseUrl().toString());
     assertThat(HTTP_URLS).allMatch(url -> url.equals("redacted") || url.matches("https?://[^/?#]+"));
+  }
+
+  @Test
+  void aFailedCallExportsAndLogsNoConcreteUrl(CapturedOutput output) throws Exception {
+    enablement.setForTenant("demo", 3L, true, "test");
+    var caller = new Caller("asker-9", "client", Set.of("user"), 3L, "keycloak-token");
+    tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
+    SPANS.clear();
+    CORE.gateDown = true;
+    try {
+      mvc.perform(
+              get("/addons/host/gates")
+                  .header("Authorization", "Bearer " + issuer.issue("demo", caller, null, null, null)))
+          .andExpect(status().isBadGateway());
+    } finally {
+      CORE.gateDown = false;
+    }
+    tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
+
+    var events = SPANS.stream().flatMap(span -> span.getEvents().stream()).map(e -> e.getAttributes().toString()).toList();
+    assertThat(events).anyMatch(event -> event.contains("ResourceAccessException"));
+    assertThat(events).noneMatch(event -> event.contains("/tenantadmin/") || event.contains("exception.message"));
+    assertThat(SPANS).allMatch(span -> span.getStatus().getDescription().isEmpty());
+    assertThat(SPANS).noneMatch(span -> span.getAttributes().toString().contains("/tenantadmin/"));
+    assertThat(output).contains("core service not reachable").doesNotContain("/tenantadmin/3");
   }
 
   @Test
