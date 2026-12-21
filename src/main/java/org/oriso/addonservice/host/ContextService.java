@@ -104,7 +104,7 @@ public class ContextService {
     try {
       profile = core.get(uri, "Client profile of a session");
     } catch (ResponseStatusException e) {
-      log.warn("Client profile of session {} left out of the context: {}", token.sessionId(), e.getStatusCode().value());
+      log.warn("Client profile of a session left out of the context: {}", e.getStatusCode().value());
       return null;
     }
     cache.put(key, new Cached(profile, now.plus(properties.contextCacheTtl())));

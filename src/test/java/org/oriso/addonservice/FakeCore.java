@@ -21,6 +21,8 @@ final class FakeCore implements AutoCloseable {
   final Map<String, String> lastGateRequest = new ConcurrentHashMap<>();
   final Map<String, String> lastContextRequest = new ConcurrentHashMap<>();
   final AtomicInteger gateRequests = new AtomicInteger();
+  /** Drops the connection of a gate request without an answer. */
+  volatile boolean gateDown;
   volatile int contextStatus = 200;
   volatile String contextBody = "{}";
   final Map<String, String> lastClientProfileRequest = new ConcurrentHashMap<>();
@@ -73,6 +75,10 @@ final class FakeCore implements AutoCloseable {
 
   private void gate(HttpExchange exchange) throws IOException {
     gateRequests.incrementAndGet();
+    if (gateDown) {
+      exchange.close();
+      return;
+    }
     lastGateRequest.put("uri", exchange.getRequestURI().toString());
     lastGateRequest.put("authorization", exchange.getRequestHeaders().getFirst("Authorization"));
     traceparent(lastGateRequest, exchange);
