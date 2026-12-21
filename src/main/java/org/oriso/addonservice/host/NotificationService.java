@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import org.oriso.addonservice.audit.AuditService;
 import org.oriso.addonservice.config.AddonProperties;
 import org.oriso.addonservice.lifecycle.EventDeliveryRepository;
 import org.oriso.addonservice.manifest.AddonManifest;
@@ -47,7 +49,9 @@ public class NotificationService {
   public static final String ASKER = "asker";
   public static final String COUNSELLORS = "counsellors";
   public static final String EVENT_CONSULTANT = "event-consultant";
-  private static final Set<String> RECIPIENTS = Set.of(SELF, ASKER, COUNSELLORS, EVENT_CONSULTANT);
+  public static final String USER = "user";
+  private static final Set<String> RECIPIENTS = Set.of(SELF, ASKER, COUNSELLORS, EVENT_CONSULTANT, USER);
+  private static final Pattern USER_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
   private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
   private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -63,14 +67,20 @@ public class NotificationService {
   private final ContextService context;
   private final EventDeliveryRepository deliveries;
   private final Clock clock;
+  private final OwnNotificationLimit ownLimit;
+  private final AuditService audit;
 
   public NotificationService(
       AddonProperties properties,
       TechnicalClientToken technicalToken,
       VisibilityService visibility,
       ContextService context,
+      OwnNotificationLimit ownLimit,
+      AuditService audit,
       EventDeliveryRepository deliveries,
       Clock clock) {
+    this.ownLimit = ownLimit;
+    this.audit = audit;
     var requestFactory =
         new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
     requestFactory.setReadTimeout(TIMEOUT);
@@ -93,9 +103,22 @@ public class NotificationService {
    */
   public Object send(RegisteredAddon addon, HostToken token, NotificationRequest request) {
     long tenantId = token.requireTenant();
+    if (token.isAddon() != USER.equals(request.recipient())) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN,
+          token.isAddon()
+              ? "With the add-on's own token the recipient must be 'user'"
+              : "Recipient 'user' needs the add-on's own token (POST /addons/service-token)");
+    }
     var problems = new ArrayList<String>();
     if (!RECIPIENTS.contains(request.recipient())) {
-      problems.add("recipient must be 'self', 'asker', 'counsellors' or 'event-consultant'");
+      problems.add("recipient must be 'self', 'asker', 'counsellors', 'event-consultant' or 'user'");
+    }
+    if (USER.equals(request.recipient())
+        && (request.userId() == null || !USER_ID.matcher(request.userId()).matches())) {
+      problems.add("userId is required with recipient 'user'");
+    } else if (!USER.equals(request.recipient()) && request.userId() != null) {
+      problems.add("userId is only for recipient 'user'");
     }
     problems.addAll(LocalizedText.problems("title", request.title(), 120));
     problems.addAll(LocalizedText.problems("text", request.text(), 500));
@@ -128,8 +151,12 @@ public class NotificationService {
     if (EVENT_CONSULTANT.equals(request.recipient())) {
       return sendToEventConsultant(addon, token, request, app, slot, tenantId);
     }
-    String recipientId = recipient(token, request.recipient());
-    List<String> recipientRoles = ASKER.equals(request.recipient()) ? List.of(Role.ASKER) : token.roles();
+    String recipientId = USER.equals(request.recipient()) ? request.userId() : recipient(token, request.recipient());
+    // A user named by id may be either; UserService checks the slot against the user's real role.
+    List<String> recipientRoles =
+        USER.equals(request.recipient())
+            ? List.of(Role.ASKER, Role.CONSULTANT)
+            : ASKER.equals(request.recipient()) ? List.of(Role.ASKER) : token.roles();
     if (!Slot.fromId(slot).map(s -> s.isVisibleTo(recipientRoles)).orElse(false)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The recipient cannot open slot '" + slot + "'");
     }
@@ -155,7 +182,19 @@ public class NotificationService {
     putActions(payload, actions);
     putEmail(payload, request.email());
     visibility.evict(recipientId, addon.name());
-    return deliver(addon.name(), payload);
+    if (!token.isAddon()) {
+      return deliver(addon.name(), payload);
+    }
+    ownLimit.take(addon.name(), tenantId);
+    Object id;
+    try {
+      id = deliver(addon.name(), payload);
+    } catch (RuntimeException e) {
+      ownLimit.giveBack(addon.name(), tenantId);
+      throw e;
+    }
+    audit.recordOwnNotification(addon.name(), app.id(), tenantId, recipientId, id);
+    return id;
   }
 
   /**
@@ -330,6 +369,10 @@ public class NotificationService {
     }
   }
 
+  /**
+   * @param userId the recipient when {@code recipient} is {@code user}, which only the add-on's own
+   *     token may send to
+   */
   public record NotificationRequest(
       String recipient,
       String appId,
@@ -338,7 +381,21 @@ public class NotificationService {
       Map<String, String> text,
       Target target,
       List<NotificationActions.Action> actions,
-      Email email) {}
+      Email email,
+      String userId) {
+
+    public NotificationRequest(
+        String recipient,
+        String appId,
+        Boolean important,
+        Map<String, String> title,
+        Map<String, String> text,
+        Target target,
+        List<NotificationActions.Action> actions,
+        Email email) {
+      this(recipient, appId, important, title, text, target, actions, email, null);
+    }
+  }
 
   public record Target(String slot) {}
 
