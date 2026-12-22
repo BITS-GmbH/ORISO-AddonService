@@ -29,10 +29,20 @@ public class AudienceService {
   private static final Set<String> ROLES = Set.of("asker", "consultant");
   private static final Set<String> DATES =
       Set.of("registeredFrom", "registeredUntil", "enquiryFrom", "enquiryUntil");
-  private static final Set<String> FLAGS = Set.of("accepted", "email");
+  private static final Set<String> FLAGS = Set.of("accepted", "email", "enquiry", "groupChat");
   private static final Set<String> AGES = Set.of("ageFrom", "ageTo");
-  private static final Set<String> FOR_CONSULTANTS =
-      Set.of("role", "agencyId", "registeredFrom", "registeredUntil", "limit", "after");
+  private static final Set<String> NUMBERS =
+      Set.of(
+          "appointmentsMin", "appointmentsMax",
+          "activeCasesMin", "activeCasesMax",
+          "closedCasesMin", "closedCasesMax");
+  /** The other criteria are for one role only. */
+  private static final Set<String> FOR_BOTH =
+      Set.of(
+          "role", "agencyId", "agencyTopic", "agencyRelation", "agencyPostcode",
+          "registeredFrom", "registeredUntil", "appointmentsMin", "appointmentsMax", "groupChat", "limit", "after");
+  private static final Set<String> CONSULTANTS_ONLY =
+      Set.of("activeCasesMin", "activeCasesMax", "closedCasesMin", "closedCasesMax");
   /** Criteria that can be given several times: one of the values is enough. */
   private static final Map<String, Pattern> LISTS =
       Map.of(
@@ -40,7 +50,10 @@ public class AudienceService {
           "gender", Pattern.compile("[A-Za-z_]{1,50}"),
           "relation", Pattern.compile("[A-Za-z_]{1,50}"),
           "topic", Pattern.compile("[^\\p{Cntrl}]{1,200}"),
-          "postcode", Pattern.compile("\\d{1,5}"));
+          "postcode", Pattern.compile("\\d{1,5}"),
+          "agencyTopic", Pattern.compile("[^\\p{Cntrl}]{1,200}"),
+          "agencyRelation", Pattern.compile("[A-Za-z_]{1,50}"),
+          "agencyPostcode", Pattern.compile("\\d{1,5}"));
 
   private static final Pattern AGE = Pattern.compile("\\d{1,3}");
   private static final Pattern USER_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
@@ -116,6 +129,10 @@ public class AudienceService {
             if (!AGE.matcher(value).matches()) {
               problems.add(name + " must be an age in years");
             }
+          } else if (NUMBERS.contains(name)) {
+            if (!value.matches("\\d{1,6}")) {
+              problems.add(name + " must be a number");
+            }
           } else if (name.equals("after")) {
             if (!USER_ID.matcher(value).matches()) {
               problems.add("after must be the 'next' of the page before");
@@ -131,8 +148,10 @@ public class AudienceService {
     String role = criteria.getFirst("role");
     if (role == null || !ROLES.contains(role)) {
       problems.add("role must be 'asker' or 'consultant'");
-    } else if (role.equals("consultant") && !FOR_CONSULTANTS.containsAll(criteria.keySet())) {
-      problems.add("for role 'consultant' only " + FOR_CONSULTANTS.stream().sorted().toList());
+    } else {
+      criteria.keySet().stream()
+          .filter(name -> role.equals("asker") ? CONSULTANTS_ONLY.contains(name) : !FOR_BOTH.contains(name) && !CONSULTANTS_ONLY.contains(name))
+          .forEach(name -> problems.add(name.replaceAll("[^A-Za-z0-9_-]", "?") + " does not apply to role '" + role + "'"));
     }
     return problems;
   }
