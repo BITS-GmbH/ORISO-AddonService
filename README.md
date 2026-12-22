@@ -207,6 +207,11 @@ several answers for "or" and "not".
 | `topic` | asker, repeatable: name of the main topic |
 | `postcode` | asker, repeatable: the first one to five digits |
 | `email` | asker: whether an e-mail address was given |
+| `enquiry` | asker: whether a first enquiry was ever sent |
+| `agencyTopic`, `agencyRelation`, `agencyPostcode` | repeatable: topics (by name) and `SELF_COUNSELLING` etc. the agency offers, first digits of its postcode; one agency must fit all of them |
+| `appointmentsMin`, `appointmentsMax` | number of booked one-to-one appointments of the person, also past ones |
+| `activeCasesMin`, `activeCasesMax`, `closedCasesMin`, `closedCasesMax` | consultant: number of accepted open, and of closed or archived conversations |
+| `groupChat` | whether the person is in a group chat now; an ended one leaves no trace. For consultants without chats among counsellors |
 | `limit`, `after` | ids per answer (500, at most 1000; `0` for the number only), and the `next` of the answer before |
 
 Times are UTC (`2026-01-31T00:00:00Z`), from inclusive, until exclusive. A repeatable parameter matches with

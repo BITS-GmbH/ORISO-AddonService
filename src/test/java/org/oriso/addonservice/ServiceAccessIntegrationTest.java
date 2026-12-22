@@ -224,6 +224,7 @@ class ServiceAccessIntegrationTest {
             audience(
                 ownToken(1),
                 "role=asker&ageFrom=18&ageTo=27&gender=FEMALE&relation=SELF_COUNSELLING&postcode=80&postcode=81"
+                    + "&enquiry=false&appointmentsMin=1&groupChat=true&agencyTopic=Sucht%20%26%20Co&agencyRelation=SELF_COUNSELLING&agencyPostcode=8"
                     + "&email=true&topic=Alkohol%2C%20Tabak%20%26tenantId%3D2&topic=%7Bx%7D%2B"))
         .andExpect(status().isOk());
 
@@ -231,7 +232,8 @@ class ServiceAccessIntegrationTest {
     assertThat(uri.getRawQuery().split("&"))
         .containsExactlyInAnyOrder(
             "tenantId=1", "role=asker", "ageFrom=18", "ageTo=27", "gender=FEMALE", "relation=SELF_COUNSELLING",
-            "postcode=80", "postcode=81", "email=true", "topic=Alkohol%2C%20Tabak%20%26tenantId%3D2", "topic=%7Bx%7D%2B");
+            "postcode=80", "postcode=81", "enquiry=false", "appointmentsMin=1", "groupChat=true", "agencyTopic=Sucht%20%26%20Co",
+            "agencyRelation=SELF_COUNSELLING", "agencyPostcode=8", "email=true", "topic=Alkohol%2C%20Tabak%20%26tenantId%3D2", "topic=%7Bx%7D%2B");
   }
 
   @Test
@@ -252,6 +254,9 @@ class ServiceAccessIntegrationTest {
             "role=asker&ageFrom=-1",
             "role=asker&gender=a%20b",
             "role=asker&email=1",
+            "role=asker&activeCasesMin=1",
+            "role=asker&appointmentsMin=-1",
+            "role=consultant&enquiry=true",
             "role=consultant&email=true",
             "role=consultant&topic=Alkohol",
             "role=consultant&accepted=true")) {
