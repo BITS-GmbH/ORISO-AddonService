@@ -28,7 +28,7 @@ public class AudienceService {
   private static final int MAX_VALUES = 200;
   private static final Set<String> ROLES = Set.of("asker", "consultant");
   private static final Set<String> DATES =
-      Set.of("registeredFrom", "registeredUntil", "enquiryFrom", "enquiryUntil");
+      Set.of("registeredFrom", "registeredUntil", "lastUsedFrom", "lastUsedUntil", "enquiryFrom", "enquiryUntil");
   private static final Set<String> FLAGS = Set.of("accepted", "email", "enquiry", "groupChat");
   private static final Set<String> AGES = Set.of("ageFrom", "ageTo");
   private static final Set<String> NUMBERS =
@@ -40,7 +40,7 @@ public class AudienceService {
   private static final Set<String> FOR_BOTH =
       Set.of(
           "role", "agencyId", "agencyTopic", "agencyRelation", "agencyPostcode",
-          "registeredFrom", "registeredUntil", "appointmentsMin", "appointmentsMax", "groupChat", "limit", "after");
+          "registeredFrom", "registeredUntil", "lastUsedFrom", "lastUsedUntil", "appointmentsMin", "appointmentsMax", "groupChat", "limit", "after");
   private static final Set<String> CONSULTANTS_ONLY =
       Set.of("activeCasesMin", "activeCasesMax", "closedCasesMin", "closedCasesMax");
   /** Criteria that can be given several times: one of the values is enough. */

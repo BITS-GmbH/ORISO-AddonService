@@ -237,6 +237,15 @@ class ServiceAccessIntegrationTest {
   }
 
   @Test
+  void asksForBothRolesWhenTheyLastUsedThePlatform() throws Exception {
+    for (String role : java.util.List.of("asker", "consultant")) {
+      mvc.perform(audience(ownToken(1), "role=" + role + "&lastUsedFrom=2026-11-01T00:00:00Z&lastUsedUntil=2026-11-17T00:00:00Z"))
+          .andExpect(status().isOk());
+      assertThat(CORE.lastAudienceRequest.get("uri")).contains("role=" + role, "lastUsedFrom=2026-11-01", "lastUsedUntil=2026-11-17");
+    }
+  }
+
+  @Test
   void refusesCriteriaItDoesNotKnowAndAnotherTräger() throws Exception {
     String token = ownToken(1);
     for (String criteria :
@@ -246,6 +255,7 @@ class ServiceAccessIntegrationTest {
             "role=asker&tenantId=2",
             "role=asker&enquiryfrom=2026-11-17T00:00:00Z",
             "role=asker&enquiryFrom=yesterday",
+            "role=consultant&lastUsedUntil=28",
             "role=asker&role=consultant",
             "role=asker&agencyId=x",
             "role=asker&accepted=maybe",

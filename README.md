@@ -200,6 +200,7 @@ several answers for "or" and "not".
 | `role` | `asker` or `consultant` (required) |
 | `agencyId` | repeatable: a session (asker) or membership (consultant) in one of these agencies |
 | `registeredFrom`, `registeredUntil` | when the account was created |
+| `lastUsedFrom`, `lastUsedUntil` | when the person last used the platform (login or a deliberate action); accounts from before the core recorded it hold the date it began |
 | `enquiryFrom`, `enquiryUntil` | asker: when an enquiry was sent |
 | `accepted` | asker: `true` a counsellor accepted the enquiry, `false` not yet (or rejected) |
 | `ageFrom`, `ageTo` | asker: age in years from the registration, both inclusive |
