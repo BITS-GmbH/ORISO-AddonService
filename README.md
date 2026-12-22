@@ -182,10 +182,15 @@ several answers for "or" and "not".
 | `registeredFrom`, `registeredUntil` | when the account was created |
 | `enquiryFrom`, `enquiryUntil` | asker: when an enquiry was sent |
 | `accepted` | asker: `true` a counsellor accepted the enquiry, `false` not yet (or rejected) |
+| `ageFrom`, `ageTo` | asker: age in years from the registration, both inclusive |
+| `gender`, `relation` | asker, repeatable: registration values such as `FEMALE`, `SELF_COUNSELLING` |
+| `topic` | asker, repeatable: name of the main topic |
+| `postcode` | asker, repeatable: the first one to five digits |
+| `email` | asker: whether an e-mail address was given |
 | `limit`, `after` | ids per answer (500, at most 1000; `0` for the number only), and the `next` of the answer before |
 
-Times are UTC (`2026-01-31T00:00:00Z`), from inclusive, until exclusive. Agency, enquiry and
-`accepted` must hold for the same session. Deleted, temporary (live chat) and not yet active
+Times are UTC (`2026-01-31T00:00:00Z`), from inclusive, until exclusive. A repeatable parameter matches with
+one of its values. Agency, enquiry, `accepted` and registration data must hold for the same session. Deleted, temporary (live chat) and not yet active
 accounts are left out. The answer is `{"total": 3, "userIds": ["…"], "next": null}`: ids only, no names,
 addresses or counselling data. An unknown parameter is refused with 400, and every answered query
 is recorded in the audit log with its criteria and number (action `addon.audience.queried`).

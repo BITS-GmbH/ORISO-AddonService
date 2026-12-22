@@ -208,7 +208,7 @@ class ServiceAccessIntegrationTest {
 
     assertThat(CORE.lastAudienceRequest.get("uri"))
         .startsWith("/users/addon-context/audience?tenantId=1&")
-        .contains("role=asker", "agencyId=3", "agencyId=4", "enquiryFrom=2026-11-17T00:00:00Z", "accepted=true", "limit=2");
+        .contains("role=asker", "agencyId=3", "agencyId=4", "enquiryFrom=2026-11-17T00%3A00%3A00Z", "accepted=true", "limit=2");
     assertThat(CORE.lastAudienceRequest.get("authorization")).isEqualTo("Bearer service-token");
     var audit = jdbc.queryForMap("select action, actor_id, subject_id, tenant_id, summary_json from addon_audit_entry");
     assertThat(audit.get("action")).isEqualTo("addon.audience.queried");
@@ -216,6 +216,22 @@ class ServiceAccessIntegrationTest {
     assertThat(audit.get("subject_id")).isNull();
     assertThat(audit.get("tenant_id")).isEqualTo(1L);
     assertThat(audit.get("summary_json").toString()).contains("3 Personen", "accepted=true").doesNotContain("asker-7", "limit");
+  }
+
+  @Test
+  void passesRegistrationDataOnAsTheValuesTheyAre() throws Exception {
+    mvc.perform(
+            audience(
+                ownToken(1),
+                "role=asker&ageFrom=18&ageTo=27&gender=FEMALE&relation=SELF_COUNSELLING&postcode=80&postcode=81"
+                    + "&email=true&topic=Alkohol%2C%20Tabak%20%26tenantId%3D2&topic=%7Bx%7D%2B"))
+        .andExpect(status().isOk());
+
+    var uri = java.net.URI.create(CORE.lastAudienceRequest.get("uri"));
+    assertThat(uri.getRawQuery().split("&"))
+        .containsExactlyInAnyOrder(
+            "tenantId=1", "role=asker", "ageFrom=18", "ageTo=27", "gender=FEMALE", "relation=SELF_COUNSELLING",
+            "postcode=80", "postcode=81", "email=true", "topic=Alkohol%2C%20Tabak%20%26tenantId%3D2", "topic=%7Bx%7D%2B");
   }
 
   @Test
@@ -232,6 +248,12 @@ class ServiceAccessIntegrationTest {
             "role=asker&agencyId=x",
             "role=asker&accepted=maybe",
             "role=asker&limit=1001",
+            "role=asker&postcode=8%25",
+            "role=asker&ageFrom=-1",
+            "role=asker&gender=a%20b",
+            "role=asker&email=1",
+            "role=consultant&email=true",
+            "role=consultant&topic=Alkohol",
             "role=consultant&accepted=true")) {
       mvc.perform(audience(token, criteria)).andExpect(status().isBadRequest());
     }
