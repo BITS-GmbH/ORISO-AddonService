@@ -31,6 +31,8 @@ final class FakeCore implements AutoCloseable {
   final AtomicInteger registrationRequests = new AtomicInteger();
   volatile int registrationStatus = 200;
   volatile String registrationBody = "{\"sessions\":[]}";
+  final Map<String, String> lastAudienceRequest = new ConcurrentHashMap<>();
+  volatile int audienceStatus = 200;
   private final HttpServer server;
 
   FakeCore() throws IOException {
@@ -38,6 +40,7 @@ final class FakeCore implements AutoCloseable {
     server.createContext("/token", this::token);
     server.createContext("/users/event-notifications/addon", this::notification);
     server.createContext("/users/addon-context", this::context);
+    server.createContext("/users/addon-context/audience", this::audience);
     server.createContext("/users/addon-context/client-profile", this::clientProfile);
     server.createContext("/users/addon-context/registration", this::registration);
     server.createContext("/tenantadmin/", this::gate);
@@ -66,6 +69,12 @@ final class FakeCore implements AutoCloseable {
     lastContextRequest.put("uri", exchange.getRequestURI().toString());
     lastContextRequest.put("authorization", exchange.getRequestHeaders().getFirst("Authorization"));
     reply(exchange, contextStatus, contextBody);
+  }
+
+  private void audience(HttpExchange exchange) throws IOException {
+    lastAudienceRequest.put("uri", exchange.getRequestURI().toString());
+    lastAudienceRequest.put("authorization", exchange.getRequestHeaders().getFirst("Authorization"));
+    reply(exchange, audienceStatus, "{\"total\":3,\"userIds\":[\"asker-7\",\"asker-8\"],\"next\":\"asker-8\"}");
   }
 
   private void clientProfile(HttpExchange exchange) throws IOException {

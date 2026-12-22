@@ -70,6 +70,8 @@ class ServiceAccessIntegrationTest {
     technicalToken.invalidate();
     CORE.lastNotification.clear();
     CORE.notificationStatus = 201;
+    CORE.lastAudienceRequest.clear();
+    CORE.audienceStatus = 200;
     enablement.setGlobal("demo", true, "test");
     enablement.setForTenant("demo", 1L, true, "test");
     enablement.setForTenant("demo", 2L, false, "test");
@@ -187,6 +189,68 @@ class ServiceAccessIntegrationTest {
       mvc.perform(notify(token, toUser("asker-7"))).andExpect(status().isAccepted());
     }
     mvc.perform(notify(token, toUser("asker-7"))).andExpect(status().isTooManyRequests());
+  }
+
+  private static MockHttpServletRequestBuilder audience(String token, String criteria) {
+    return get(java.net.URI.create("/addons/host/audience?" + criteria)).header("Authorization", token);
+  }
+
+  @Test
+  void findsTheUsersOfItsTrägerAndRecordsTheQuery() throws Exception {
+    mvc.perform(
+            audience(
+                ownToken(1),
+                "role=asker&agencyId=3&agencyId=4&enquiryFrom=2026-11-17T00:00:00Z&enquiryUntil=2026-11-24T00:00:00Z&accepted=true&limit=2"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.userIds[1]").value("asker-8"))
+        .andExpect(jsonPath("$.next").value("asker-8"));
+
+    assertThat(CORE.lastAudienceRequest.get("uri"))
+        .startsWith("/users/addon-context/audience?tenantId=1&")
+        .contains("role=asker", "agencyId=3", "agencyId=4", "enquiryFrom=2026-11-17T00:00:00Z", "accepted=true", "limit=2");
+    assertThat(CORE.lastAudienceRequest.get("authorization")).isEqualTo("Bearer service-token");
+    var audit = jdbc.queryForMap("select action, actor_id, subject_id, tenant_id, summary_json from addon_audit_entry");
+    assertThat(audit.get("action")).isEqualTo("addon.audience.queried");
+    assertThat(audit.get("actor_id")).isEqualTo("addon:demo");
+    assertThat(audit.get("subject_id")).isNull();
+    assertThat(audit.get("tenant_id")).isEqualTo(1L);
+    assertThat(audit.get("summary_json").toString()).contains("3 Personen", "accepted=true").doesNotContain("asker-7", "limit");
+  }
+
+  @Test
+  void refusesCriteriaItDoesNotKnowAndAnotherTräger() throws Exception {
+    String token = ownToken(1);
+    for (String criteria :
+        java.util.List.of(
+            "",
+            "role=admin",
+            "role=asker&tenantId=2",
+            "role=asker&enquiryfrom=2026-11-17T00:00:00Z",
+            "role=asker&enquiryFrom=yesterday",
+            "role=asker&role=consultant",
+            "role=asker&agencyId=x",
+            "role=asker&accepted=maybe",
+            "role=asker&limit=1001",
+            "role=consultant&accepted=true")) {
+      mvc.perform(audience(token, criteria)).andExpect(status().isBadRequest());
+    }
+    assertThat(CORE.lastAudienceRequest).isEmpty();
+    assertThat(jdbc.queryForObject("select count(*) from addon_audit_entry", Long.class)).isZero();
+  }
+
+  @Test
+  void aUsersTokenCannotQueryAnAudience() throws Exception {
+    var admin = new Caller("admin-1", "admin", Set.of("tenant-admin"), 1L, "keycloak-token");
+    mvc.perform(audience("Bearer " + issuer.issue("demo", admin, null), "role=asker")).andExpect(status().isForbidden());
+    assertThat(CORE.lastAudienceRequest).isEmpty();
+  }
+
+  @Test
+  void tellsWhenTheCoreCannotAnswerAnAudienceQuery() throws Exception {
+    CORE.audienceStatus = 500;
+    mvc.perform(audience(ownToken(1), "role=asker")).andExpect(status().isBadGateway());
+    assertThat(jdbc.queryForObject("select count(*) from addon_audit_entry", Long.class)).isZero();
   }
 
   private interface Starter<T> {

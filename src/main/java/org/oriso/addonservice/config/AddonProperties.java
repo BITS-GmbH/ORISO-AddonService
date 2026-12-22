@@ -55,7 +55,8 @@ public record AddonProperties(
       @DefaultValue("/users/addon-context") String contextPath,
       @DefaultValue("30s") Duration contextCacheTtl,
       @DefaultValue("/users/addon-context/client-profile") String clientProfilePath,
-      @DefaultValue("/users/addon-context/registration") String registrationPath) {}
+      @DefaultValue("/users/addon-context/registration") String registrationPath,
+      @DefaultValue("/users/addon-context/audience") String audiencePath) {}
 
   /** The core TenantService: the DPA gate of a Träger. */
   public record TenantService(

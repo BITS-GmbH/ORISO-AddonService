@@ -106,6 +106,29 @@ public class AuditService {
             recipientId));
   }
 
+  /** Records that an add-on asked with its own token which users of a Träger match, and how many did. */
+  @Transactional
+  public void recordAudienceQuery(String addon, long tenantId, String criteria, Object total) {
+    var summary =
+        Map.of(
+            "de", "Zielgruppe abgefragt: " + total + " Personen (" + criteria + ")",
+            "en", "Audience queried: " + total + " people (" + criteria + ")");
+    repository.save(
+        new AddonAuditEntry(
+            clock.instant(),
+            addon,
+            null,
+            "addon.audience.queried",
+            json.writeValueAsString(summary),
+            AddonTokenIssuer.ADDON_SUBJECT_PREFIX + addon,
+            null,
+            json.writeValueAsString(List.of(AddonTokenIssuer.ADDON_ROLE)),
+            tenantId,
+            null,
+            null,
+            null));
+  }
+
   @Transactional(readOnly = true)
   public Page search(Query query) {
     if (query.agencies() != null && query.agencies().isEmpty()) {
