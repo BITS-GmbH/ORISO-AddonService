@@ -25,12 +25,24 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class AudienceService {
 
   static final int MAX_LIMIT = 1000;
-  private static final int MAX_AGENCIES = 200;
+  private static final int MAX_VALUES = 200;
   private static final Set<String> ROLES = Set.of("asker", "consultant");
   private static final Set<String> DATES =
       Set.of("registeredFrom", "registeredUntil", "enquiryFrom", "enquiryUntil");
-  private static final Set<String> ASKER_ONLY = Set.of("enquiryFrom", "enquiryUntil", "accepted");
-  private static final Pattern NUMBER = Pattern.compile("\\d{1,18}");
+  private static final Set<String> FLAGS = Set.of("accepted", "email");
+  private static final Set<String> AGES = Set.of("ageFrom", "ageTo");
+  private static final Set<String> FOR_CONSULTANTS =
+      Set.of("role", "agencyId", "registeredFrom", "registeredUntil", "limit", "after");
+  /** Criteria that can be given several times: one of the values is enough. */
+  private static final Map<String, Pattern> LISTS =
+      Map.of(
+          "agencyId", Pattern.compile("\\d{1,18}"),
+          "gender", Pattern.compile("[A-Za-z_]{1,50}"),
+          "relation", Pattern.compile("[A-Za-z_]{1,50}"),
+          "topic", Pattern.compile("[^\\p{Cntrl}]{1,200}"),
+          "postcode", Pattern.compile("\\d{1,5}"));
+
+  private static final Pattern AGE = Pattern.compile("\\d{1,3}");
   private static final Pattern USER_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
   private final AddonProperties.UserService properties;
@@ -55,8 +67,16 @@ public class AudienceService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join("; ", problems));
     }
     var uri = UriComponentsBuilder.fromUri(properties.baseUrl()).path(properties.audiencePath()).queryParam("tenantId", tenantId);
-    criteria.forEach((name, values) -> uri.queryParam(name, values.toArray()));
-    var answer = core.get(uri.encode().build().toUri(), "Audience query of add-on " + token.addon());
+    // As URI variables, so a value with "&" or "=" stays a value.
+    var variables = new ArrayList<Object>();
+    criteria.forEach(
+        (name, values) ->
+            values.forEach(
+                value -> {
+                  uri.queryParam(name, "{v" + variables.size() + "}");
+                  variables.add(value);
+                }));
+    var answer = core.get(uri.encode().buildAndExpand(variables.toArray()).toUri(), "Audience query of add-on " + token.addon());
     var result = new LinkedHashMap<String, Object>();
     result.put("total", answer.get("total"));
     result.put("userIds", answer.getOrDefault("userIds", List.of()));
@@ -70,9 +90,10 @@ public class AudienceService {
     var problems = new ArrayList<String>();
     criteria.forEach(
         (name, values) -> {
-          if (name.equals("agencyId")) {
-            if (values.size() > MAX_AGENCIES || !values.stream().allMatch(v -> NUMBER.matcher(v).matches())) {
-              problems.add("agencyId must be a number, at most " + MAX_AGENCIES + " times");
+          Pattern allowed = LISTS.get(name);
+          if (allowed != null) {
+            if (values.size() > MAX_VALUES || !values.stream().allMatch(v -> allowed.matcher(v).matches())) {
+              problems.add(name + " must match " + allowed.pattern() + ", at most " + MAX_VALUES + " times");
             }
             return;
           }
@@ -87,9 +108,13 @@ public class AudienceService {
             }
           } else if (name.equals("role")) {
             // Checked below, also when it is missing.
-          } else if (name.equals("accepted")) {
+          } else if (FLAGS.contains(name)) {
             if (!value.equals("true") && !value.equals("false")) {
-              problems.add("accepted must be true or false");
+              problems.add(name + " must be true or false");
+            }
+          } else if (AGES.contains(name)) {
+            if (!AGE.matcher(value).matches()) {
+              problems.add(name + " must be an age in years");
             }
           } else if (name.equals("after")) {
             if (!USER_ID.matcher(value).matches()) {
@@ -106,8 +131,8 @@ public class AudienceService {
     String role = criteria.getFirst("role");
     if (role == null || !ROLES.contains(role)) {
       problems.add("role must be 'asker' or 'consultant'");
-    } else if (role.equals("consultant") && ASKER_ONLY.stream().anyMatch(criteria::containsKey)) {
-      problems.add("enquiryFrom, enquiryUntil and accepted are criteria for role 'asker' only");
+    } else if (role.equals("consultant") && !FOR_CONSULTANTS.containsAll(criteria.keySet())) {
+      problems.add("for role 'consultant' only " + FOR_CONSULTANTS.stream().sorted().toList());
     }
     return problems;
   }
