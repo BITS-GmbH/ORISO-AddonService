@@ -3,6 +3,7 @@ package org.oriso.addonservice.web;
 import java.util.List;
 import java.util.Map;
 import org.oriso.addonservice.audit.AuditService;
+import org.oriso.addonservice.host.AudienceService;
 import org.oriso.addonservice.host.ContextService;
 import org.oriso.addonservice.host.GateService;
 import org.oriso.addonservice.host.HostToken;
@@ -14,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,8 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Host API for add-on backends. They authenticate with the token the AddonService gave them, so
  * every answer is scoped to the add-on, Träger and agency of that token. The add-on's own token
- * (POST /addons/service-token) has no user: it reaches gates, settings and notifications to a user
- * by id, nothing that reads or records for a user.
+ * (POST /addons/service-token) has no user: it reaches gates, settings, audience queries and
+ * notifications to a user by id, nothing that reads or records for a user.
  */
 @RestController
 public class HostController {
@@ -36,6 +38,7 @@ public class HostController {
   private final AuditService audit;
   private final GateService gates;
   private final ContextService context;
+  private final AudienceService audience;
 
   public HostController(
       AddonRegistry registry,
@@ -43,13 +46,15 @@ public class HostController {
       NotificationService notifications,
       AuditService audit,
       GateService gates,
-      ContextService context) {
+      ContextService context,
+      AudienceService audience) {
     this.registry = registry;
     this.settings = settings;
     this.notifications = notifications;
     this.audit = audit;
     this.gates = gates;
     this.context = context;
+    this.audience = audience;
   }
 
   /** Core gates for the Träger of the token, e.g. whether its DPA allows new counselling. */
@@ -66,6 +71,15 @@ public class HostController {
       @AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subject) {
     HostToken token = HostToken.from(jwt).requireUser();
     return context.context(addonOf(token).manifest(), token, subject);
+  }
+
+  /** The users of the token's Träger that match, as ids; only with the add-on's own token. */
+  @GetMapping("/addons/host/audience")
+  public Map<String, Object> audience(
+      @AuthenticationPrincipal Jwt jwt, @RequestParam MultiValueMap<String, String> criteria) {
+    HostToken token = HostToken.from(jwt);
+    addonOf(token);
+    return audience.find(token, criteria);
   }
 
   @GetMapping("/addons/host/settings")

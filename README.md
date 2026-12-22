@@ -28,6 +28,7 @@ discovered by the platform and enabled per Träger. Design: ADR-031 (draft,
 | `GET /host/settings` | add-on backends | Effective settings (defaults, Träger, agency) for the add-on, Träger and agency of the add-on token |
 | `POST /service-token` | add-on backends | The add-on's own token for one Träger, for calls without a user (see below) |
 | `POST /host/notifications` | add-on backends | Notification to the token's user or the session's client, or with the add-on's own token to a user by id; delivered by UserService |
+| `GET /host/audience?role=…` | add-on backends | With the add-on's own token only: ids (or the number) of the Träger's users that match, for work on the add-on's own schedule (see below) |
 | `POST /host/audit` | add-on backends | Append-only audit entry |
 | `GET /host/gates` | add-on backends | Core gates for the token's Träger: today the DPA gate (`status`, `signed`, `newCounsellingAllowed`, `renewalGraceActive`, `signingDeadlineAt`); the add-on decides what a closed gate means for it |
 | `GET /host/context?subject=self\|asker` | add-on backends | Sessions (agency, counsellor, status), agencies and counsellors of the token's user or client, from UserService; within the token's Träger and, with an agency in the token, that agency; with the manifest's `context: ["client.profile"]`, also the client profile of a counsellor's case |
@@ -157,13 +158,44 @@ who it is in the `Authorization` header:
 
 The answer is `{"token": "...", "expiresIn": 300}`: a token with role `addon`, no user, for the add-on
 and Träger; 401 for an unknown credential, 403 when the add-on is not on for the Träger. With it
-the add-on reaches `GET /host/gates`, `GET /host/settings` and `POST /host/notifications` with
+the add-on reaches `GET /host/gates`, `GET /host/settings`, `GET /host/audience` (below) and `POST /host/notifications` with
 `"recipient": "user", "userId": "..."` (only there, and only with this token): navigation slots
 only, since there is no session; UserService checks that the user belongs to the Träger and can
 open the slot. Each of these notifications is recorded in the audit log (action
 `addon.notification.sent`, actor `addon:<name>`, subject the recipient), and an add-on may send
 `ADDONS_SERVICEACCESS_NOTIFICATIONSPERDAY` of them per Träger and day (429 beyond, counted per
 replica). Context and audit entries need a user and answer 403.
+
+**`GET /host/audience`** tells an add-on which users of the token's Träger match, so it can do
+something about them on its own schedule, e.g. once a day invite everybody whose enquiry was four
+weeks ago. Only with the add-on's own token. All given criteria must hold; an add-on combines
+several answers for "or" and "not".
+
+| Parameter | |
+|---|---|
+| `role` | `asker` or `consultant` (required) |
+| `agencyId` | repeatable: a session (asker) or membership (consultant) in one of these agencies |
+| `registeredFrom`, `registeredUntil` | when the account was created |
+| `lastUsedFrom`, `lastUsedUntil` | when the person last used the platform (login or a deliberate action); accounts from before the core recorded it hold the date it began |
+| `enquiryFrom`, `enquiryUntil` | asker: when an enquiry was sent |
+| `accepted` | asker: `true` a counsellor accepted the enquiry, `false` not yet (or rejected) |
+| `ageFrom`, `ageTo` | asker: age in years from the registration, both inclusive |
+| `gender`, `relation` | asker, repeatable: registration values such as `FEMALE`, `SELF_COUNSELLING` |
+| `topic` | asker, repeatable: name of the main topic |
+| `postcode` | asker, repeatable: the first one to five digits |
+| `email` | asker: whether an e-mail address was given |
+| `enquiry` | asker: whether a first enquiry was ever sent |
+| `agencyTopic`, `agencyRelation`, `agencyPostcode` | repeatable: topics (by name) and `SELF_COUNSELLING` etc. the agency offers, first digits of its postcode; one agency must fit all of them |
+| `appointmentsMin`, `appointmentsMax` | number of booked one-to-one appointments of the person, also past ones |
+| `activeCasesMin`, `activeCasesMax`, `closedCasesMin`, `closedCasesMax` | consultant: number of accepted open, and of closed or archived conversations |
+| `groupChat` | whether the person is in a group chat now; an ended one leaves no trace. For consultants without chats among counsellors |
+| `limit`, `after` | ids per answer (500, at most 1000; `0` for the number only), and the `next` of the answer before |
+
+Times are UTC (`2026-01-31T00:00:00Z`), from inclusive, until exclusive. A repeatable parameter matches with
+one of its values. Agency, enquiry, `accepted` and registration data must hold for the same session. Deleted, temporary (live chat) and not yet active
+accounts are left out. The answer is `{"total": 3, "userIds": ["…"], "next": null}`: ids only, no names,
+addresses or counselling data. An unknown parameter is refused with 400, and every answered query
+is recorded in the audit log with its criteria and number (action `addon.audience.queried`).
 
 **`GET /host/gates`** and **`GET /host/context`** read the TenantService
 (`/tenantadmin/{id}/dpa/gate`) and UserService (`/users/addon-context`) with the technical client
